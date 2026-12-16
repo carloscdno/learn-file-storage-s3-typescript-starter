@@ -1,4 +1,4 @@
-import { Buffer } from "node:buffer";
+import path from "node:path";
 import { getBearerToken, validateJWT } from "../auth";
 import { respondWithJSON } from "./json";
 import { getVideo, updateVideo } from "../db/videos";
@@ -13,8 +13,6 @@ import {
 const MAX_UPLOAD_SIZE = 10 << 20;
 
 export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
-  console.log("=== BASE64 THUMBNAIL HANDLER ===");
-
   const { videoId } = req.params as { videoId?: string };
 
   if (!videoId) {
@@ -24,6 +22,7 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
   const token = getBearerToken(req.headers);
   const userID = validateJWT(token, cfg.jwtSecret);
 
+  // Parse the form data
   const formData = await req.formData();
   const file = formData.get("thumbnail");
 
@@ -35,35 +34,45 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     throw new BadRequestError("Thumbnail exceeds 10 MiB");
   }
 
+  // Get the video metadata
   const video = getVideo(cfg.db, videoId);
 
   if (!video) {
     throw new NotFoundError("Couldn't find video");
   }
 
+  // Verify video ownership
   if (video.userID !== userID) {
     throw new UserForbiddenError("You don't own this video");
   }
 
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const base64 = buffer.toString("base64");
+  // Determine the file extension
+  const extensions: Record<string, string> = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+  };
 
-  const thumbnailURL = `data:${file.type};base64,${base64}`;
+  const extension = extensions[file.type];
 
-  video.thumbnailURL = thumbnailURL;
+  if (!extension) {
+    throw new BadRequestError("Unsupported image type");
+  }
 
+  // Generate the file path
+  const fileName = `${videoId}.${extension}`;
+  const filePath = path.join(cfg.assetsRoot, fileName);
+
+  // Save the image to the file system
+  const data = await file.arrayBuffer();
+  await Bun.write(filePath, data);
+
+  // Generate the thumbnail URL
+  video.thumbnailURL = `http://localhost:${cfg.port}/assets/${fileName}`;
+
+  // Update the video metadata in the database
   updateVideo(cfg.db, video);
 
-  const updatedVideo = getVideo(cfg.db, videoId);
-
-  if (!updatedVideo) {
-    throw new NotFoundError("Video not found after update");
-  }
-
-  if (updatedVideo.thumbnailURL !== thumbnailURL) {
-    throw new Error("Thumbnail was not saved correctly");
-  }
-
-  return respondWithJSON(200, updatedVideo);
+  return respondWithJSON(200, video);
 }
