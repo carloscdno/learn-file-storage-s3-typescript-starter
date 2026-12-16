@@ -46,20 +46,14 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     throw new UserForbiddenError("You don't own this video");
   }
 
-  // Determine the file extension
-  const extensions: Record<string, string> = {
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/webp": "webp",
-    "image/gif": "gif",
-  };
-
-  const extension = extensions[file.type];
-
-  if (!extension) {
-    throw new BadRequestError("Unsupported image type");
+  // Validate the media type
+  if (file.type !== "image/jpeg" && file.type !== "image/png") {
+    throw new BadRequestError("Only JPEG and PNG images are allowed");
   }
 
+  // Determine the file extension
+  const extension = file.type === "image/jpeg" ? "jpg" : "png";
+  
   // Generate the file path
   const fileName = `${videoId}.${extension}`;
   const filePath = path.join(cfg.assetsRoot, fileName);
