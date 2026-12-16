@@ -1,4 +1,5 @@
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { getBearerToken, validateJWT } from "../auth";
 import { respondWithJSON } from "./json";
 import { getVideo, updateVideo } from "../db/videos";
@@ -53,9 +54,10 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
   // Determine the file extension
   const extension = file.type === "image/jpeg" ? "jpg" : "png";
-  
-  // Generate the file path
-  const fileName = `${videoId}.${extension}`;
+
+  // Generate a random file name
+  const randomName = randomBytes(32).toString("base64url");
+  const fileName = `${randomName}.${extension}`;
   const filePath = path.join(cfg.assetsRoot, fileName);
 
   // Save the image to the file system
